@@ -481,8 +481,12 @@ def test_restart_handler_checks_live_work_at_the_restart_boundary(
     tasks = yaml.safe_load(
         (ROOT / "ansible/roles/hermes_agent/tasks/restart_gateway.yml").read_text()
     )
+    assert tasks[0]["ansible.builtin.include_tasks"] == "require_idle_gateway.yml"
     assert tasks[1]["ansible.builtin.systemd_service"]["name"] == "hermes-agent"
-    code = tasks[0]["ansible.builtin.command"]["argv"][-1]
+    guard = yaml.safe_load(
+        (ROOT / "ansible/roles/hermes_agent/tasks/require_idle_gateway.yml").read_text()
+    )
+    code = guard[0]["ansible.builtin.command"]["argv"][-1]
     monkeypatch.setattr(Path, "exists", lambda _: socket_exists)
     monkeypatch.setattr(sys, "path", sys.path[:])
     monkeypatch.setitem(
@@ -684,3 +688,61 @@ def test_native_vm_module_ignores_creation_only_ssh_keys():
     lifecycle = module.split("lifecycle {", 1)[1].split("}", 1)[0]
     assert "prevent_destroy = true" in lifecycle
     assert "ignore_changes = [initialization[0].user_account[0].keys]" in lifecycle
+
+
+def test_pinned_upgrade_moves_only_a_clean_accepted_checkout_forward(tmp_path):
+    import subprocess
+
+    tasks = yaml.safe_load(
+        (ROOT / "ansible/roles/hermes_agent/tasks/main.yml").read_text()
+    )
+    named = {task["name"]: task for task in tasks}
+    names = [task["name"] for task in tasks]
+    check = named["Check that the new pin moves the accepted checkout forward"]
+    assert check["when"] == "hermes_previous_installation.stat.exists | default(false)"
+    install = named[
+        "Install the pinned Hermes runtime without interactive configuration"
+    ]
+    assert (
+        "hermes_existing_commit.rc != 0 or hermes_upgrade_check.rc | default(1) == 0"
+        in install["when"]
+    )
+    assert "Restart native dashboard" in install["notify"]
+    assert (
+        names.index("Reject an unexpected existing Hermes source version")
+        < names.index("Require an idle gateway before replacing its source")
+        < names.index(install["name"])
+    )
+
+    def git(cwd, *args):
+        return subprocess.run(
+            ["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    git(upstream, "init", "-q", "-b", "main")
+    git(upstream, "config", "uploadpack.allowAnySHA1InWant", "true")
+    for name in ("old", "new"):
+        (upstream / name).write_text(name)
+        git(upstream, "add", name)
+        git(
+            upstream, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", name
+        )
+    old, new = git(upstream, "rev-parse", "HEAD~1"), git(upstream, "rev-parse", "HEAD")
+    checkout = tmp_path / "checkout"
+    subprocess.run(["git", "clone", "-q", str(upstream), str(checkout)], check=True)
+    git(checkout, "checkout", "-q", "--detach", old)
+    argv = check["ansible.builtin.command"]["argv"]
+
+    def upgrade(pin):
+        return subprocess.run(
+            [*argv[:4], str(checkout), pin], check=False, capture_output=True, text=True
+        )
+
+    assert upgrade(new).returncode == 0
+    git(checkout, "checkout", "-q", "--detach", new)
+    assert "does not descend" in upgrade(old).stderr
+    git(checkout, "checkout", "-q", "--detach", old)
+    (checkout / "old").write_text("edited")
+    assert "local changes" in upgrade(new).stderr

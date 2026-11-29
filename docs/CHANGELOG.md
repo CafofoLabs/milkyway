@@ -2,7 +2,7 @@
 
 Generated from merged PR titles preserved in squash commits.
 
-## Unreleased
+## v0.22.0
 
 ### Features
 - **native-vms:** grow root disk online and ignore creation-only SSH keys ([#89](https://github.com/CafofoLabs/milkyway/pull/89))
