@@ -2,6 +2,10 @@
 
 Generated from merged PR titles preserved in squash commits.
 
+## v0.22.1
+
+### Fixes
+- **hermes-agent:** move an accepted checkout forward to a new pin ([#91](https://github.com/CafofoLabs/milkyway/pull/91))
 ## v0.22.0
 
 ### Features
