@@ -104,7 +104,7 @@ software:
   installer_sha256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 ```
 
-All three fields are required, unknown fields are rejected, and the values must be a `vX.Y.Z` tag, a full 40-character commit and the SHA-256 of `scripts/install.sh` at that commit. The source-commit check then compares the existing checkout with the map's pin, so an upgrade is a reviewed change of this block followed by setup.
+All three fields are required, unknown fields are rejected, and the values must be a `vX.Y.Z` tag, a full 40-character commit and the SHA-256 of `scripts/install.sh` at that commit. The source-commit check then compares the existing checkout with the map's pin, so an upgrade is a reviewed change of this block followed by setup. Setup moves a checkout to a new pin only when this recipe installed the current commit (its installation receipt exists), the checkout has no local changes, the new pin descends from it and the gateway is idle. It then reruns the pinned installer and restarts the gateway and dashboard. Any other checkout, including a downgrade, is rejected as drift.
 
 ## Declarative Authentik application
 

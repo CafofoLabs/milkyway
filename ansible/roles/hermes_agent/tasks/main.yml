@@ -45,10 +45,51 @@
   changed_when: false
   failed_when: false
 
+- name: Inspect the receipt of an earlier accepted Hermes source version
+  ansible.builtin.stat:
+    path: "/var/lib/hermes/.milkyway/installed-{{ hermes_existing_commit.stdout }}-{{ native_instance.parameters.browser | bool | ternary('browser', 'minimal') }}"
+  register: hermes_previous_installation
+  when:
+    - hermes_existing_commit.rc == 0
+    - hermes_existing_commit.stdout != native_instance.software.commit
+
+# An upgrade moves only a clean checkout this recipe installed, and only forward.
+- name: Check that the new pin moves the accepted checkout forward
+  become_user: hermes
+  ansible.builtin.command:
+    argv:
+      - bash
+      - -c
+      - |
+        set -eu
+        cd "$1"
+        if [ -n "$(git status --porcelain)" ]; then echo 'the Hermes checkout has local changes' >&2; exit 1; fi
+        git fetch --quiet origin "$2"
+        git merge-base --is-ancestor HEAD "$2" || { echo 'the pin does not descend from the installed commit' >&2; exit 1; }
+      - hermes-upgrade-check
+      - /var/lib/hermes/.hermes/hermes-agent
+      - "{{ native_instance.software.commit }}"
+  environment:
+    HOME: /var/lib/hermes
+  register: hermes_upgrade_check
+  changed_when: false
+  failed_when: false
+  when: hermes_previous_installation.stat.exists | default(false)
+
 - name: Reject an unexpected existing Hermes source version
   ansible.builtin.assert:
-    that: hermes_existing_commit.stdout == native_instance.software.commit
+    that: >-
+      hermes_existing_commit.stdout == native_instance.software.commit
+      or hermes_upgrade_check.rc | default(1) == 0
+    fail_msg: >-
+      The Hermes checkout at {{ hermes_existing_commit.stdout }} is not an earlier accepted pin
+      that {{ native_instance.software.commit }} moves forward:
+      {{ hermes_upgrade_check.stderr | default('it has no installation receipt') }}
   when: hermes_existing_commit.rc == 0
+
+- name: Require an idle gateway before replacing its source
+  ansible.builtin.include_tasks: require_idle_gateway.yml
+  when: hermes_upgrade_check.rc | default(1) == 0
 
 - name: Install the pinned Hermes runtime without interactive configuration
   become_user: hermes
@@ -59,9 +100,9 @@
     HERMES_HOME: /var/lib/hermes/.hermes
   when:
     - not hermes_installation.stat.exists
-    - hermes_existing_commit.rc != 0
+    - hermes_existing_commit.rc != 0 or hermes_upgrade_check.rc | default(1) == 0
   no_log: true
-  notify: Restart native hermes
+  notify: [Restart native hermes, Restart native dashboard]
 
 - name: Install Chromium system dependencies when requested
   ansible.builtin.apt:
