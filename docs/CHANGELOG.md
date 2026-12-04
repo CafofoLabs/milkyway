@@ -2,6 +2,10 @@
 
 Generated from merged PR titles preserved in squash commits.
 
+## v0.23.0
+
+### Features
+- **authentik:** set the session lifetime of proxy applications ([#93](https://github.com/CafofoLabs/milkyway/pull/93))
 ## v0.22.1
 
 ### Fixes
