@@ -16,6 +16,8 @@ resource "authentik_provider_proxy" "this" {
 
   skip_path_regex = each.value.skip_path_regex
 
+  access_token_validity = each.value.access_token_validity
+
   basic_auth_enabled            = each.value.basic_auth_enabled
   basic_auth_username_attribute = each.value.basic_auth_user_attr
   basic_auth_password_attribute = each.value.basic_auth_pass_attr

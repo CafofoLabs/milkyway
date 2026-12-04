@@ -121,6 +121,10 @@ variable "proxy_applications" {
     basic_auth_user_attr = optional(string)
     basic_auth_pass_attr = optional(string)
 
+    # Forward-auth session lifetime; unset keeps the provider default (10 minutes).
+    # Single-page apps fail their background requests once it expires.
+    access_token_validity = optional(string)
+
     access_groups = optional(list(string), [])
   }))
   default = {}
